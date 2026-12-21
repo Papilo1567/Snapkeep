@@ -1,23 +1,52 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute } from '@tanstack/react-router';
+import { useState } from 'react';
+import { ArrowDownToLine, ArrowRight, Check, CheckCheck, ChevronRight, Clock3, Crop, FolderLock, HardDrive, House, Images, Info, Layers2, Plus, Settings2, ShieldCheck, Sparkles, Trash2, Zap } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { Switch } from '@/components/ui/switch';
+import { ScreenshotPreview } from '@/components/screenshot-preview';
+import { countdown, TIMER_OPTIONS, useScreenshotManager } from '@/hooks/useScreenshotManager';
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
-export const Route = createFileRoute("/")({
-  component: Index,
+export const Route = createFileRoute('/')({
+  validateSearch: (search: Record<string, unknown>): { tab?: string } => typeof search['tab'] === 'string' ? { tab: search['tab'] } : {},
+  head: () => ({ meta: [ { title: 'SnapKeep — Less clutter. More space.' }, { name: 'description', content: 'Keep the screenshots that matter. Schedule the rest for effortless cleanup with SnapKeep.' }, { property: 'og:title', content: 'SnapKeep — Less clutter. More space.' }, { property: 'og:description', content: 'Your screenshots, with an expiration date. A calmer gallery starts here.' }, { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary_large_image' } ] }),
+  component: SnapKeep,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
-  return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
-  );
+function TimerPills({ value, onChange, prefix }: { value: number; onChange: (minutes: number) => void; prefix: string }) {
+  const [custom, setCustom] = useState(false);
+  const [input, setInput] = useState('');
+  const [error, setError] = useState('');
+  const isCustom = !TIMER_OPTIONS.some(option => option.minutes === value);
+  return <div><div className="timer-pills">{TIMER_OPTIONS.map(option => <button key={option.minutes} aria-label={`${prefix}: ${option.label}`} aria-pressed={!custom && value === option.minutes} onClick={() => { setCustom(false); onChange(option.minutes); }} className={value === option.minutes && !custom ? 'timer-pill selected' : 'timer-pill'}>{option.label}</button>)}<button className={custom || isCustom ? 'timer-pill selected' : 'timer-pill'} aria-pressed={custom || isCustom} aria-label={`${prefix}: Custom`} onClick={() => { setInput(String(value)); setCustom(!custom); }}><Plus size={13}/>{isCustom && !custom ? `${value}m` : 'Custom'}</button></div>{custom && <form className="custom-timer" onSubmit={event => { event.preventDefault(); const minutes = Number(input); if (!Number.isInteger(minutes) || minutes < 1 || minutes > 525600) { setError('Enter 1–525,600 whole minutes.'); return; } onChange(minutes); setCustom(false); setError(''); }}><label htmlFor={`${prefix}-custom`}>Minutes</label><input id={`${prefix}-custom`} type="number" min="1" max="525600" value={input} onChange={event => setInput(event.target.value)}/><button className="small-action" type="submit">Set timer</button>{error && <p className="text-destructive">{error}</p>}</form>}</div>;
 }
+
+function SnapKeep() {
+  const manager = useScreenshotManager();
+  const { state, activeScreenshot: active } = manager;
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const tab = search.tab === 'vault' ? 'vault' : search.tab === 'queue' ? 'queue' : 'home';
+  const [sheetMinutes, setSheetMinutes] = useState(1440);
+  const pending = state?.screenshots.filter(item => item.deleteAt !== null) ?? [];
+  const vault = state?.screenshots.filter(item => item.deleteAt === null) ?? [];
+  const displayed = tab === 'vault' ? vault : pending;
+  const existing = active ? state?.screenshots.some(item => item.id === active.id) : false;
+  const permissionsReady = state?.permissions.files && state.permissions.overlay;
+  const goTab = (next: string) => void navigate({ to: '/', search: next === 'home' ? {} : { tab: next } });
+  return <div className="app-shell">
+    <header className="app-header"><button className="brand" onClick={() => goTab('home')} aria-label="SnapKeep home"><span className="brand-mark"><Crop size={25} strokeWidth={2.5}/></span><span>Snap<span className="text-primary">Keep</span><small>Keep what matters.</small></span></button><div className="header-right"><span className="preview-label"><span/> WEB PREVIEW</span><button className="icon-button" aria-label="Open settings" onClick={() => { goTab('home'); document.getElementById('settings')?.scrollIntoView({ behavior: 'smooth' }); }}><Settings2 size={20}/></button></div></header>
+    <main><section className="intro"><div><div className="eyebrow"><Sparkles size={14}/> A LITTLE LESS DIGITAL CLUTTER</div><h1>Snapshots. Not forever.</h1><p>Keep the good stuff. Let the rest go.</p></div><button className="simulate-button" disabled={!state} onClick={() => { setSheetMinutes(state?.defaultMinutes ?? 1440); manager.simulateScreenshot(); }}><Plus size={18}/><span>Simulate New Screenshot</span><ArrowRight size={17}/></button></section>
+    {!state ? <div className="loading-state">Getting your screenshots ready…</div> : <>
+    <div className="permission-card"><div className="permission-heading"><span className="permission-icon"><ShieldCheck size={19}/></span><div><h2>{permissionsReady ? 'You’re all set' : 'A quick setup. A cleaner gallery.'}</h2><p>{permissionsReady ? 'Both permissions are active. You’re ready to keep things tidy.' : 'Two permissions help SnapKeep do its thing.'}</p></div><span className="permission-progress">{Number(state.permissions.files) + Number(state.permissions.overlay)}/2 ready</span></div><div className="permission-items">{([{ key: 'files', title: '1. All Files Access', detail: 'For silent auto-delete', icon: FolderLock }, { key: 'overlay', title: '2. Display Over Other Apps', detail: 'For the instant pop-up', icon: Layers2 }] as const).map(permission => <button key={permission.key} className="permission-item" aria-label={`${permission.title}: ${state.permissions[permission.key] ? 'Active' : 'Grant Permission'}`} onClick={() => void manager.togglePermission(permission.key)}><permission.icon size={18}/><span className="permission-text"><strong>{permission.title}</strong><small>{permission.detail}</small></span><span className={state.permissions[permission.key] ? 'permission-status active' : 'permission-status'}>{state.permissions[permission.key] ? <><Check size={13}/> Active</> : <>Grant Permission <ChevronRight size={12}/></>}</span></button>)}</div></div>
+    <div className="workspace"><div className="dashboard-column" id="settings"><section className="service-card"><div className="service-top"><div className="service-icon"><Zap size={22} fill="currentColor"/></div><span className={`service-state ${state.enabled ? 'running' : ''}`}><span/>{state.enabled ? 'SERVICE ON' : 'SERVICE PAUSED'}</span></div><div className="service-heading"><div><h2>Screenshot Auto-Cleanup</h2><p>A tidy gallery, on autopilot.</p></div><Switch aria-label="Screenshot Auto-Cleanup" checked={state.enabled} onCheckedChange={() => void manager.toggleService()} className="h-7 w-12 [&>span]:h-6 [&>span]:w-6 [&>span]:data-[state=checked]:translate-x-5"/></div><div className="service-footer"><ShieldCheck size={14}/>{state.enabled ? 'Only screenshots you choose. Never your photos.' : 'Cleanup is paused. Your screenshots stay put.'}</div></section>
+    <section className="panel timer-panel"><div className="section-heading"><span className="soft-icon"><Clock3 size={19}/></span><h2>Your default timer</h2></div><p>How long should temporary screenshots stick around?</p><TimerPills value={state.defaultMinutes} onChange={manager.setDefaultMinutes} prefix="Default timer"/><div className="helper"><Info size={13}/>You can pick a different timer for each screenshot.</div></section>
+    <div className="stats-grid"><div className="stat-card"><span className="stat-icon"><Images size={19}/></span><div className="stat-value">{pending.length}<span>screenshots</span></div><p>Pending cleanup</p><div className="stat-bottom"><span className="dot"/> {state.enabled ? 'Less clutter on the way' : 'Cleanup paused'}</div></div><div className="stat-card saved"><span className="stat-icon"><HardDrive size={19}/></span><div className="stat-value">{state.savedMB.toFixed(1)}<span>MB</span></div><p>Storage saved</p><div className="stat-bottom"><ArrowDownToLine size={12}/>{state.deletedCount} screenshots cleaned</div></div></div>
+    <div className="how-it-works"><div className="how-icon"><Crop size={21}/></div><div><h3>A screenshot with an expiration date.</h3><p>Snap it. Set it. Forget it.<br/>Your future gallery will thank you.</p></div><Sparkles className="how-sparkle" size={21}/></div><p className="demo-note"><Info size={13}/> Preview mode · Sample screenshots, real timers.<br/><span>Android permissions & background cleanup connect natively.</span></p></div>
+    <section className="collection-panel"><div className="collection-tabs"><button className={tab !== 'vault' ? 'active' : ''} onClick={() => goTab('queue')}><Clock3 size={16}/> Pending queue <span>{pending.length}</span></button><button className={tab === 'vault' ? 'active' : ''} onClick={() => goTab('vault')}><FolderLock size={16}/> Vault <span>{vault.length}</span></button></div><div className="collection-heading"><div><h2>{tab === 'vault' ? 'The keepers.' : 'Here for a little while.'}</h2><p>{tab === 'vault' ? 'Saved forever. No countdown, no worries.' : 'A little countdown. A little more space.'}</p></div><span className="collection-symbol">{tab === 'vault' ? <ShieldCheck size={20}/> : <Clock3 size={20}/>}</span></div>{displayed.length ? <div className="screenshot-grid">{displayed.map(item => <button className="screenshot-card" key={item.id} aria-label={`Manage ${item.name}`} onClick={() => { setSheetMinutes(item.deleteAt === null ? state.defaultMinutes : Math.max(1, Math.ceil((item.deleteAt - manager.now) / 60000))); manager.setActiveScreenshot(item); }}><div className="thumbnail"><ScreenshotPreview kind={item.kind}/><span className={`countdown-badge ${item.deleteAt === null ? 'kept' : ''}`}>{item.deleteAt === null ? <><CheckCheck size={11}/> Kept forever</> : <><Clock3 size={11}/>{!state.enabled || !state.permissions.files ? 'Cleanup paused' : countdown(item.deleteAt, manager.now)}</>}</span></div><div className="screenshot-caption"><strong>{item.name}</strong><span>{item.size.toFixed(1)} MB <span>·</span> {item.deleteAt === null ? 'In your vault' : 'Temporary'}</span></div></button>)}</div> : <div className="empty-state"><Images size={35}/><h3>{tab === 'vault' ? 'Your keepers belong here.' : 'All clear. Feels good, right?'}</h3><p>{tab === 'vault' ? 'Choose Keep Forever on a screenshot to save it.' : 'Simulate a screenshot to try your first timer.'}</p></div>}<div className="collection-footer"><ShieldCheck size={13}/>{tab === 'vault' ? 'Yours to keep. Always.' : 'Tap a screenshot to change its plans.'}</div></section></div></>}
+    </main><footer className="app-footer"><span>Less clutter. More breathing room.</span><span>Made for your peace of mind <Sparkles size={12}/></span></footer>
+    <nav className="bottom-nav" aria-label="Main navigation">{([{ key: 'home', label: 'Home', icon: House }, { key: 'queue', label: 'Pending', icon: Clock3 }, { key: 'vault', label: 'Vault', icon: FolderLock }] as const).map(item => <button key={item.key} aria-current={tab === item.key ? 'page' : undefined} className={tab === item.key ? 'active' : ''} onClick={() => goTab(item.key)}><item.icon size={20}/><span>{item.label}</span>{item.key === 'queue' && pending.length > 0 && <i>{pending.length}</i>}</button>)}</nav>
+    <Dialog open={!!active} onOpenChange={open => { if (!open) manager.setActiveScreenshot(null); }}><DialogContent className="snap-sheet"><div className="sheet-handle"/><div className="sheet-heading"><span className="sheet-icon"><Crop size={22}/></span><div><DialogTitle>{existing ? 'Change its plans.' : 'A new screenshot. Now what?'}</DialogTitle><DialogDescription>{existing ? 'Keep it close, or let it go on your terms.' : 'Just a quick save, or something worth keeping?'}</DialogDescription></div></div>{active && <><div className="sheet-preview"><ScreenshotPreview kind={active.kind}/></div><div className="sheet-file"><span>{active.name}</span><span>{active.size.toFixed(1)} MB · Sample screenshot</span></div><button className="auto-delete-button" onClick={() => manager.saveScreenshot(active, sheetMinutes)}><Clock3 size={19}/><span>Auto-Delete<small>After {TIMER_OPTIONS.find(item => item.minutes === sheetMinutes)?.label ?? `${sheetMinutes} minutes`}</small></span><ArrowRight size={18}/></button><TimerPills value={sheetMinutes} onChange={setSheetMinutes} prefix="Screenshot timer"/><button className="keep-button" onClick={() => manager.saveScreenshot(active, null)}><FolderLock size={18}/>Keep Forever<HeartIcon/></button>{existing && <button className="delete-button" onClick={() => void manager.deleteNow(active)}><Trash2 size={15}/>Delete Now</button>}<p className="sheet-note"><ShieldCheck size={12}/>Your photos stay untouched. Always.</p></>}</DialogContent></Dialog>
+    {manager.notice && <div className="notice" role="status"><Check size={17}/><span>{manager.notice}</span><button aria-label="Dismiss notification" onClick={() => manager.setNotice('')}>×</button></div>}
+  </div>;
+}
+function HeartIcon() { return <span className="keep-heart" aria-hidden="true">♡</span>; }

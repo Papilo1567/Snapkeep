@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## SnapKeep architecture
+- Keep Android detection, permission triggers, scheduling and deletion connection points in `src/hooks/useScreenshotManager.ts` so a Capacitor plugin can replace the browser simulation without changing screens.
+- Persist the browser demonstration in localStorage as explicitly requested; this demo does not grant Android permissions or delete actual gallery files.
+- Use the existing TanStack Start routing and Tailwind v4 semantic tokens for the mobile-first web application.
