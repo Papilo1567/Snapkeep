@@ -32,4 +32,4 @@ use the editor.
 ## SnapKeep architecture
 - Keep Android detection, permission triggers, scheduling and deletion connection points in `src/hooks/useScreenshotManager.ts` so a Capacitor plugin can replace the browser simulation without changing screens.
 - Persist the browser demonstration in localStorage as explicitly requested; this demo does not grant Android permissions or delete actual gallery files.
-- Use the existing TanStack Start routing and Tailwind v4 semantic tokens for the mobile-first web application.
+- Use TanStack Start with browser-side hash history and Tailwind v4 semantic tokens; hash URLs keep Capacitor's local offline entry navigable without server rewrites.

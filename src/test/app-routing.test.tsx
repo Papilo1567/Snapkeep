@@ -3,6 +3,7 @@ import { createRouter, rootRouteId } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
 
 import { routeTree } from "@/routeTree.gen";
+import { getRouter } from "@/router";
 
 // Match routes without running loaders or rendering: loaders may need a server or
 // network the test run lacks, and jsdom never loads the stylesheets React waits on.
@@ -13,5 +14,19 @@ describe("App routing", () => {
     const matches = router.matchRoutes("/");
 
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
+  });
+
+  it("stores route search state in the URL hash for local WebView navigation", async () => {
+    window.history.replaceState(null, "", "/");
+    const router = getRouter();
+
+    try {
+      await router.navigate({ to: "/", search: { tab: "vault" } });
+
+      expect(window.location.hash).toBe("#/?tab=vault");
+      expect(router.state.location.search).toEqual({ tab: "vault" });
+    } finally {
+      router.history.destroy();
+    }
   });
 });

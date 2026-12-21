@@ -2,3 +2,5 @@
 - [x] Build dashboard, permissions, timer controls, and mock screenshot previews.
 - [x] Build persistent screenshot service, bottom sheet, pending queue, and vault.
 - [x] Verify timer rules and browser flows at desktop and mobile sizes.
+- [x] Configure relative production assets, hash navigation, and a static Capacitor entry page.
+- [x] Verify production assets and hash navigation in a local offline-style browser check.
