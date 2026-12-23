@@ -1,24 +1,25 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { z } from 'zod';
 
 export const TIMER_OPTIONS = [{ label: '15 mins', minutes: 15 }, { label: '1 hour', minutes: 60 }, { label: '24 hours', minutes: 1440 }, { label: '7 days', minutes: 10080 }];
-const screenshotSchema = z.object({ id: z.string(), name: z.string(), kind: z.enum(['travel', 'receipt', 'recipe', 'design', 'music']), size: z.number().positive(), createdAt: z.number(), deleteAt: z.number().nullable() });
+const screenshotSchema = z.object({ id: z.string(), name: z.string(), kind: z.enum(['travel', 'receipt', 'recipe', 'design', 'music']), size: z.number().positive(), createdAt: z.number(), deleteAt: z.number().nullable(), filePath: z.string().min(1).optional() });
 const stateSchema = z.object({ enabled: z.boolean(), permissions: z.object({ files: z.boolean(), overlay: z.boolean() }), defaultMinutes: z.number().min(1).max(525600), screenshots: z.array(screenshotSchema), savedMB: z.number().nonnegative(), deletedCount: z.number().nonnegative() });
 export type Screenshot = z.infer<typeof screenshotSchema>;
 export type ManagerState = z.infer<typeof stateSchema>;
 export type Permission = 'files' | 'overlay';
 const STORAGE_KEY = 'snapkeep:v1';
 
-// Native integration boundary: provide an implementation from your Capacitor Android plugin.
-// Detection/overlay require a native Android service; a browser cannot observe other apps.
+// The Android implementation must register under this exact name. No web implementation:
+// browser preview actions intentionally use the local demonstration instead.
 export interface ScreenshotNativeBridge {
-  openPermissionSettings: (permission: Permission) => Promise<void>;
-  deleteFile: (screenshotId: string) => Promise<void>;
-  setServiceEnabled: (enabled: boolean) => Promise<void>;
-  listenForScreenshots: (listener: (screenshot: Screenshot) => void) => (() => void);
+  checkPermissions: () => Promise<{ storage: boolean; overlay: boolean }>;
+  requestStoragePermission: () => Promise<void>;
+  requestOverlayPermission: () => Promise<void>;
+  startService: () => Promise<void>;
+  stopService: () => Promise<void>;
+  deleteFile: (options: { filePath: string }) => Promise<void>;
 }
-// Connect your Capacitor plugin here. Never interpret mock permission states as OS grants.
-const nativeBridge: ScreenshotNativeBridge | null = null;
 
 export function createInitialState(now: number): ManagerState {
   return { enabled: true, permissions: { files: true, overlay: false }, defaultMinutes: 1440, savedMB: 0, deletedCount: 0, screenshots: [
@@ -55,13 +56,37 @@ export function useScreenshotManager() {
   const [now, setNow] = useState(0);
   const [activeScreenshot, setActiveScreenshot] = useState<Screenshot | null>(null);
   const [notice, setNotice] = useState('');
+  const nativeAndroid = useRef(false);
+  const nativeBridge = useRef<ScreenshotNativeBridge | null>(null);
+  const serviceBusy = useRef(false);
+  const refreshPermissions = useCallback(async () => {
+    if (!nativeAndroid.current) return;
+    try {
+      if (!nativeBridge.current) throw new Error('ScreenshotManager is unavailable');
+      const permissions = await nativeBridge.current.checkPermissions();
+      if (typeof permissions.storage !== 'boolean' || typeof permissions.overlay !== 'boolean') throw new Error('Invalid permission response');
+      setState(current => current ? { ...current, permissions: { files: permissions.storage, overlay: permissions.overlay } } : current);
+    } catch {
+      // Never display cached mock permissions as Android grants when a check fails.
+      setState(current => current ? { ...current, permissions: { files: false, overlay: false } } : current);
+      setNotice('Android permissions could not be checked. Make sure ScreenshotManager is installed, then try again.');
+    }
+  }, []);
   useEffect(() => {
+    try {
+      nativeAndroid.current = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+      if (nativeAndroid.current) nativeBridge.current = registerPlugin<ScreenshotNativeBridge>('ScreenshotManager');
+    } catch { setNotice('The Android connection is unavailable. Please reopen the app.'); }
     const time = Date.now();
     setNow(time);
     let initial = createInitialState(time);
     try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) { const result = stateSchema.safeParse(JSON.parse(raw)); if (result.success) initial = result.data; } } catch { setNotice('Your saved data could not be read. A fresh demo is ready.'); }
-    setState(nativeBridge ? initial : expireScreenshots(initial, time));
-  }, []);
+    setState(nativeAndroid.current ? { ...initial, permissions: { files: false, overlay: false } } : expireScreenshots(initial, time));
+    void refreshPermissions();
+    const onVisibilityChange = () => { if (document.visibilityState === 'visible') void refreshPermissions(); };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, [refreshPermissions]);
   useEffect(() => {
     if (!state) return;
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { setNotice('Storage is unavailable. Changes will not survive a refresh.'); }
@@ -71,27 +96,37 @@ export function useScreenshotManager() {
       const time = Date.now(); setNow(time);
       // Browser demo expiry. Android must schedule deletions in its background service,
       // including while this web view is closed, and report successful deletions back here.
-      if (!nativeBridge) setState(current => current ? expireScreenshots(current, time) : current);
+      if (!nativeAndroid.current) setState(current => current ? expireScreenshots(current, time) : current);
     }, 1000);
     return () => window.clearInterval(interval);
   }, []);
-  useEffect(() => {
-    // CAPACITOR: subscribe to screenshotDetected; native code owns the cross-app overlay.
-    if (nativeBridge) return nativeBridge.listenForScreenshots(setActiveScreenshot);
-    return undefined;
-  }, []);
+  // CAPACITOR: connect the plugin's screenshot-detection event to setActiveScreenshot,
+  // preserving filePath. Its event name/payload must be supplied by the Android plugin.
   const togglePermission = useCallback(async (permission: Permission) => {
-    if (nativeBridge) { await nativeBridge.openPermissionSettings(permission); return; }
-    // CAPACITOR: open MANAGE_APP_ALL_FILES_ACCESS_PERMISSION / ACTION_MANAGE_OVERLAY_PERMISSION.
-    // On return, read actual Android permission status instead of toggling this demo boolean.
+    if (nativeAndroid.current) {
+      try {
+        if (!nativeBridge.current) throw new Error('ScreenshotManager is unavailable');
+        if (permission === 'files') await nativeBridge.current.requestStoragePermission();
+        else await nativeBridge.current.requestOverlayPermission();
+        await refreshPermissions();
+      } catch { setNotice('Android permission settings could not be opened. Please try again.'); }
+      return;
+    }
     setState(current => current ? { ...current, permissions: { ...current.permissions, [permission]: !current.permissions[permission] } } : current);
-  }, []);
+  }, [refreshPermissions]);
   const toggleService = useCallback(async () => {
-    if (!state) return;
+    if (!state || serviceBusy.current) return;
+    serviceBusy.current = true;
+    const enabled = !state.enabled;
     try {
-      if (nativeBridge) await nativeBridge.setServiceEnabled(!state.enabled);
-      setState(current => current ? { ...current, enabled: !current.enabled } : current);
+      if (nativeAndroid.current) {
+        if (!nativeBridge.current) throw new Error('ScreenshotManager is unavailable');
+        if (enabled) await nativeBridge.current.startService();
+        else await nativeBridge.current.stopService();
+      }
+      setState(current => current ? { ...current, enabled } : current);
     } catch { setNotice('The Android service could not be changed. Please try again.'); }
+    finally { serviceBusy.current = false; }
   }, [state]);
   const setDefaultMinutes = (minutes: number) => {
     if (!Number.isFinite(minutes) || minutes < 1 || minutes > 525600) return;
@@ -112,7 +147,10 @@ export function useScreenshotManager() {
   const deleteNow = async (screenshot: Screenshot) => {
     try {
       // CAPACITOR: delete via native file API; only update the queue after successful deletion.
-      if (nativeBridge) await nativeBridge.deleteFile(screenshot.id);
+      if (nativeAndroid.current && screenshot.filePath) {
+        if (!nativeBridge.current) throw new Error('ScreenshotManager is unavailable');
+        await nativeBridge.current.deleteFile({ filePath: screenshot.filePath });
+      }
       setState(current => current ? removeScreenshots(current, [screenshot.id]) : current);
       setActiveScreenshot(null); setNotice('Screenshot deleted. A little more breathing room.');
     } catch { setNotice('This screenshot could not be deleted. It is still in your queue.'); }
