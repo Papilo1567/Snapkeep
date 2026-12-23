@@ -56,21 +56,6 @@ Some Android interfaces aggressively pause background utility apps to save batte
 
 ---
 
-## 💻 Local Development
-
-``bash
-# 1. Install web dependencies
-npm install
-
-# 2. Build static web bundle
-npm run build
-
-# 3. Sync web assets to Android project
-npx cap sync
-
-# 4. Open in Android Studio
-npx cap open android
-
 ## ❤️ Support the Developer
 
 If you love **Pantry to Plate** and want to support its ongoing development, you can send tips directly using the details below:
