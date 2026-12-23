@@ -7,10 +7,7 @@
 // the build fails. Never add compression (compressPublicAssets, vite-plugin-compression):
 // hosting already compresses at the edge.
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
-import { writeFile } from "node:fs/promises";
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
-
-type PrerenderSuccess = { page: { path: string }; html: string };
 
 export default defineConfig({
   vite: {
@@ -21,17 +18,10 @@ export default defineConfig({
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this
     server: { entry: "server" },
-    // Capacitor needs a concrete index.html, not only the server-rendered application.
-    pages: [{ path: "/" }],
+    // The Android SPA is built separately with vite.capacitor.config.ts.
+    // Never write dist/client/index.html from a prerender callback.
     prerender: {
-      enabled: true,
-      autoStaticPathsDiscovery: false,
-      onSuccess: async ({ page, html }: PrerenderSuccess) => {
-        if (page.path !== "/") return;
-        // Start otherwise serializes Vite's relative base as root-relative "/./assets/...".
-        const relativeHtml = html.replaceAll("/./assets/", "./assets/");
-        await writeFile(new URL("./dist/client/index.html", import.meta.url), relativeHtml);
-      },
+      enabled: false,
     },
   },
 });

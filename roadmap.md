@@ -7,3 +7,6 @@
 
 - [x] Connect ScreenshotManager Android methods and retain browser fallback.
 - [x] Test native success/failure handling and browser controls (simulated Android bridge; physical device not available).
+
+- [x] Replace the Android prerender build with a static SPA in dist and configure Capacitor identity.
+- [x] Verify production output, offline navigation, and the existing web preview (physical Android device not available).

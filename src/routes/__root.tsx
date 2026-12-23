@@ -107,6 +107,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 });
 
 function RootShell({ children }: { children: ReactNode }) {
+  // The static APK already owns its document in index.html. Start's document
+  // shell and hydration scripts are only for the hosted web application.
+  if (import.meta.env["VITE_CAPACITOR_STATIC"]) return <>{children}</>;
+
   return (
     <html lang="en">
       <head>
