@@ -71,20 +71,22 @@ npx cap sync
 # 4. Open in Android Studio
 npx cap open android
 
-## ❤️ Support the Developer
+❤️ Support the Developer
 
-If you love **Pantry to Plate** and want to support its ongoing development, you can send tips directly using the details below:
+If you love SnapKeep and want to support its ongoing development, you can send tips directly using the details below:
 
-### 🇳🇬 Direct Bank Transfer (Nigeria)
-* **Bank Name:** Opay / First Bank of Nigeria
-* **Account Number:** 9068482561(opay) 3193069371(Firstbank)
-* **Account Name:** OLABODE OLUWATOBILOBA JESSE
+🇳🇬 Direct Bank Transfer (Nigeria)
 
-### 🪙 Crypto Donations (Global)
-* **USDT (TRON Network / TRC-20):** TLPUSo5hDjhCHH1Df8vHw4Nrs1bNZFAeLu
+• Bank Name: OPay / First Bank of Nigeria
+• Account Number: 9068482561 (OPay) | 3193069371 (First Bank)
+• Account Name: OLABODE OLUWATOBILOBA JESSE
 
-### 🎁 Digital Gift Cards (International)
-You can send digital gift card codes directly to my email at: **jesseolabode2011@gmail.com**
-*(Highly appreciated: Amazon, Google Play, Apple, or Steam gift cards!)*
+🪙 Crypto Donations (Global)
 
+• USDT (TRON Network / TRC-20): TLPUSo5hDjhCHH1Df8vHw4Nrs1bNZFAeLu
+
+🎁 Digital Gift Cards (International)
+
+You can send digital gift card codes directly to my email at: jesseolabode2011@gmail.com
+(Highly appreciated: Amazon, Google Play, Apple, or Steam gift cards!)
 Thank you so much for backing independent apps! 🙏
